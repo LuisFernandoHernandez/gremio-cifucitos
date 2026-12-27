@@ -257,3 +257,111 @@ function digito(g) {
     }
   };
 })();
+
+// Aviso con temática del gremio al guardar
+(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#aviso{position:fixed;left:50%;top:24px;transform:translate(-50%,-160%);visibility:hidden;width:min(380px,88vw);box-sizing:border-box;padding:18px 22px 0;text-align:center;overflow:hidden;z-index:20;
+background:linear-gradient(#1d3b6e,#0b1834);border:1px solid #d9a53a;border-radius:16px;box-shadow:0 0 0 4px #0b1834,0 0 0 5px #d9a53a77,0 0 45px #1677ff99;transition:transform .45s cubic-bezier(.2,1.4,.4,1),visibility .45s}
+#aviso.ver{transform:translate(-50%,0);visibility:visible}
+#aviso img{width:150px}
+#aviso strong{display:block;margin:6px 0;font:700 1.3rem Cinzel,serif;color:#f3c969}
+#aviso p{margin:0 0 16px;color:#cfe0ff}
+#aviso i{display:block;height:4px;margin:0 -22px;background:linear-gradient(90deg,#4fb4ff,#f3c969)}
+#aviso.ver i{animation:tiempo 3.5s linear forwards}
+@keyframes tiempo{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){#aviso{transition:none}#aviso.ver i{animation:none}}
+</style>`);
+  document.body.insertAdjacentHTML('beforeend', '<div id="aviso" role="status"><img src="logo.png" alt=""><strong>¡Registro guardado!</strong><p></p><i></i></div>');
+  const aviso = $('aviso');
+  let reloj;
+  new MutationObserver(() => {
+    if ($('estado').textContent !== 'Guardado.') return;
+    $('estado').textContent = '';
+    aviso.querySelector('p').textContent = ($('tipo').value === 'iras' ? 'Las iras' : 'Los puntos de contribución') + ' quedaron anotados en el libro del gremio.';
+    aviso.classList.remove('ver');
+    void aviso.offsetWidth;
+    aviso.classList.add('ver');
+    clearTimeout(reloj);
+    reloj = setTimeout(() => aviso.classList.remove('ver'), 3500);
+  }).observe($('estado'), { childList: true });
+  aviso.onclick = () => aviso.classList.remove('ver');
+})();
+
+// Panel de actividad y conectados en tiempo real
+(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#abrir{position:fixed;right:16px;bottom:16px;z-index:15;background:#10224a;font-weight:700}
+#panel{position:fixed;right:16px;bottom:72px;z-index:15;width:min(340px,90vw);max-height:70vh;display:flex;flex-direction:column;padding:14px;background:linear-gradient(#17305c,#0b1834);border:1px solid #d9a53a;border-radius:14px;box-shadow:0 10px 40px #000a}
+#gente{margin:8px 0;padding:0;list-style:none}
+#gente li::before{content:"● ";color:#5fe08a}
+#gente small{color:#f3c969}
+#feed{overflow-y:auto;display:flex;flex-direction:column;gap:6px;border-top:1px solid #35527e;padding-top:8px}
+#feed div{background:#0a1631;border-radius:10px;padding:8px 10px}
+#feed small{display:block;color:#8fa6d0}
+#ahora:not(:empty){background:#7a4a0a;color:#ffe2a8;border-radius:8px;padding:8px 10px;margin:8px 0;white-space:pre-line}
+</style>`);
+  document.body.insertAdjacentHTML('beforeend', '<button id="abrir" hidden>Actividad</button><div id="panel" hidden><b>Conectados</b><ul id="gente"></ul><div id="feed"></div></div>');
+  $('files').closest('section').insertAdjacentHTML('afterbegin', '<div id="ahora"></div>');
+  $('abrir').onclick = () => { $('panel').hidden = !$('panel').hidden; $('feed').scrollTop = $('feed').scrollHeight; };
+
+  const FRASES = {
+    iras: a => `anotó las iras (${a.n} registros)`,
+    puntos: a => `anotó los puntos de contribución (${a.n} registros)`,
+    nuevo: a => `agregó a ${a.detalle}`,
+    borrar: a => `borró a ${a.detalle}`,
+    editar: a => `editó a ${a.detalle}`,
+    cerrar: () => 'cerró la semana'
+  };
+  let canal, yo, editando = '', espera;
+
+  async function cargarFeed() {
+    const r = await sb.from('actividad').select().order('fecha', { ascending: false }).limit(50);
+    if (r.error) return;
+    $('feed').innerHTML = r.data.reverse().map(a => `<div><b>${esc(a.nombre)}</b> ${esc(FRASES[a.tipo]?.(a) ?? a.tipo)}<small>${new Date(a.fecha).toLocaleString('es-SV', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></div>`).join('') || '<div>Todavía no hay actividad.</div>';
+    $('feed').scrollTop = $('feed').scrollHeight;
+  }
+
+  function haciendo() {
+    const tipo = (!$('revision').hidden && leidos[0]?.tipo) || $('tipo').value;
+    const que = tipo === 'iras' ? 'las iras' : 'los puntos';
+    if ($('estado').textContent.startsWith('Leyendo')) return 'está leyendo capturas de ' + que;
+    if (!$('revision').hidden) return 'está revisando ' + que;
+    return editando;
+  }
+  const avisar = () => canal?.track({ id: uid, nombre: yo, haciendo: haciendo() });
+
+  function pintarGente() {
+    const gente = Object.values(canal.presenceState()).map(v => ({ ...v[v.length - 1], haciendo: v.map(x => x.haciendo).find(Boolean) }));
+    $('gente').innerHTML = gente.map(p => `<li>${esc(p.nombre)}${p.id === uid ? ' (tú)' : ''} <small>${esc(p.haciendo || '')}</small></li>`).join('');
+    $('abrir').textContent = `Actividad · ${gente.length} en línea`;
+    $('ahora').textContent = gente.filter(p => p.id !== uid && p.haciendo).map(p => `${p.nombre} ${p.haciendo}.`).join('\n');
+  }
+
+  async function conectar() {
+    if (canal || $('app').hidden || rol === 'pendiente') return;
+    canal = sb.channel('gremio', { config: { private: true, presence: { key: uid } } });
+    const { data: { session } } = await sb.auth.getSession();
+    sb.realtime.setAuth(session.access_token);
+    yo = $('yo').textContent.split(' · ')[0];
+    $('abrir').hidden = false;
+    cargarFeed();
+    canal.on('presence', { event: 'sync' }, pintarGente)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'actividad' }, c => {
+        clearTimeout(espera);
+        // Refresca el panel y, si el cambio es de otro, también la tabla
+        espera = setTimeout(() => { cargarFeed(); if (c.new.usuario !== uid && !$('tabla').contains(document.activeElement)) cargar(); }, 800);
+      })
+      .subscribe(estado => { if (estado === 'SUBSCRIBED') avisar(); });
+  }
+
+  new MutationObserver(conectar).observe($('yo'), { childList: true });
+  new MutationObserver(avisar).observe($('estado'), { childList: true });
+  new MutationObserver(avisar).observe($('revision'), { attributes: true });
+  $('tabla').addEventListener('focusin', e => {
+    const m = M.find(m => m.id == e.target.dataset.id);
+    if (m) { editando = 'está editando a ' + m.nombre; avisar(); }
+  });
+  $('tabla').addEventListener('focusout', () => { editando = ''; avisar(); });
+  conectar();
+})();
