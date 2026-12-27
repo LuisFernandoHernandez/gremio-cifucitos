@@ -1,5 +1,8 @@
 (() => {
   document.head.insertAdjacentHTML('beforeend', `<style>
+body{max-width:1320px}
+#tabla td input{width:100px}#tabla td input.n{width:56px}
+#tabla button{padding:6px 8px}
 .rango{display:inline-block;min-width:118px;font-weight:700}
 .maestro{color:#ff9d9d}.segundo{color:#f3c969}.miembro{color:#9fc4ff}
 .prueba{background:#7a4a0a;color:#ffe2a8;border-radius:6px;padding:3px 8px;margin-right:4px}
