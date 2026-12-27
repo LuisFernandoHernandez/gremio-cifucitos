@@ -86,4 +86,4 @@ $('hist').onclick=async()=>{const h=ok(await sb.from('historial').select().order
  $('perfiles').innerHTML=P.map(p=>`<tr><td>${esc(p.nombre)}<td>${esc(C.find(c=>c.id==p.id)?.correo)}<td>${p.rol}<td><button data-id="${p.id}" data-rol="${p.rol=='segundo'?'pendiente':'segundo'}">${p.rol=='segundo'?'Quitar segundo maestro':'Aprobar como segundo'}</button><button data-reset="${p.id}">Nueva contraseña</button></tr>`).join('')};
 $('perfiles').addEventListener('click',async e=>{const usuario=e.target.dataset.reset;if(!usuario)return;const nueva=prompt('Contraseña nueva (mínimo 6)');if(nueva){ok(await sb.rpc('cambiar_clave',{usuario,nueva}));alert('Listo, pásasela en privado.')}});
 iniciar();
-</script><script src="dialogos.js"></script><script src="historial.js"></script></body></html>
+</script><script src="dialogos.js"></script><script src="historial.js"></script><script src="roles.js"></script></body></html>
