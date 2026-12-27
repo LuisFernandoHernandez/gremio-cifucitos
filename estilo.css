@@ -1,0 +1,17 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap');
+html{background:radial-gradient(900px 600px at 50% 0,#1d4a9a,#0c1a36 55%,#060c1c) fixed;min-height:100%}
+body{background:none}
+h1{height:clamp(130px,30vw,230px);margin:8px 0 4px;font-size:0;background:url(logo.png) center/contain no-repeat;filter:drop-shadow(0 8px 24px #1677ff88)}
+section{background:linear-gradient(#17305cee,#0f2042ee);border:1px solid #b98a32;border-radius:12px;box-shadow:0 10px 30px #0007}
+b{font-family:Cinzel,serif;color:#f3c969;font-size:1.1rem}
+th{color:#f3c969}tr:hover td{background:#ffffff0d}
+input,select{background:#081530;border-color:#35609f}
+input:focus,select:focus,button:focus-visible{outline:2px solid #4fb4ff;outline-offset:1px}
+button{border-color:#b98a32;border-radius:7px}
+button:hover{filter:brightness(1.25)}
+.pri{background:linear-gradient(#ffe29a,#d99e2b);color:#1a1204;font-weight:700}
+#login{display:flex;flex-direction:column;gap:8px;max-width:360px;margin:8px auto;padding:28px}
+#login::before{content:"Acceso de maestros";font:700 1.2rem Cinzel,serif;color:#f3c969;text-align:center;margin-bottom:8px}
+#login input,#login button{margin:0;padding:12px}
+#registrar{background:transparent}
+body:has(#app:not([hidden])) h1{height:110px}
