@@ -71,3 +71,57 @@ tr.nuevo td{background:#f3c96922}
     }
   };
 })();
+
+// Capturas: elegir, arrastrar o pegar
+(() => {
+  const leer = $('files').onchange, seccion = $('files').closest('section');
+  $('estado').insertAdjacentHTML('beforebegin', '<div id="zona" style="border:2px dashed #b98a32;border-radius:10px;padding:18px;margin:8px 0;text-align:center">Arrastra tus capturas aquí o pégalas con Ctrl+V<br><button id="pegar">Pegar captura</button></div>');
+  $('guardar').insertAdjacentHTML('afterend', '<button id="descartar">Descartar</button>');
+  $('descartar').onclick = () => { leidos = []; $('revision').hidden = true; $('estado').textContent = ''; };
+  let ocupado = false;
+
+  function revisar(tipo) {
+    $('revision').hidden = false;
+    $('estado').textContent = leidos.length + ' filas leídas. Revisa antes de guardar.';
+    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"></tr>`).join('');
+  }
+
+  // Lo nuevo se suma a lo que aún no has guardado (del mismo tipo)
+  async function procesar(archivos) {
+    archivos = archivos.filter(f => f.type.startsWith('image/'));
+    if (!archivos.length) return;
+    if (ocupado) return alert('Espera a que termine de leer la anterior.');
+    ocupado = true;
+    const tipo = $('tipo').value;
+    const antes = $('revision').hidden ? [] : leidos.map((r, i) => ({ ...r, id: $('s' + i).value, v: $('v' + i).value })).filter(r => r.tipo === tipo);
+    $('revision').hidden = true;
+    try {
+      await leer({ target: { files: archivos, value: '' } });
+      const nuevas = leidos.filter(r => !r.id || !antes.some(a => a.id == r.id));
+      leidos = [...antes, ...nuevas];
+      if (leidos.length) revisar(tipo);
+    } finally { ocupado = false; }
+  }
+
+  $('files').onchange = e => { const f = [...e.target.files]; e.target.value = ''; procesar(f); };
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => e.preventDefault());
+  seccion.addEventListener('drop', e => procesar([...e.dataTransfer.files]));
+  const puede = () => !$('app').hidden && rol !== 'pendiente';
+  addEventListener('paste', e => {
+    if (puede()) procesar([...e.clipboardData.files]);
+  });
+  $('pegar').onclick = async () => {
+    try {
+      const archivos = [];
+      for (const item of await navigator.clipboard.read()) {
+        const tipo = item.types.find(t => t.startsWith('image/'));
+        if (tipo) archivos.push(new File([await item.getType(tipo)], 'captura.png', { type: tipo }));
+      }
+      if (!archivos.length) return alert('No hay ninguna imagen en el portapapeles.');
+      procesar(archivos);
+    } catch {
+      alert('El navegador no permitió leer el portapapeles. Usa Ctrl+V.');
+    }
+  };
+})();
