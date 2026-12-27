@@ -1,0 +1,85 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CIFUCITOS · Gremio</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101d33;--panel:#182a49;--line:#35527e;--tx:#eef4ff;--oro:#f3c969;--ira:#9fc4ff;--mal:#ff8a8a}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:16px;max-width:1000px;margin:auto}
+h1{color:var(--oro);margin:0 0 12px}section{background:var(--panel);border:1px solid var(--line);padding:14px;margin:12px 0;border-radius:6px}
+input,select,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px;margin:3px}
+button{cursor:pointer}.pri{background:var(--oro);color:#101d33;border:0}
+.t{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:5px;text-align:left;white-space:nowrap}
+td input{width:110px}td input.n{width:70px}[hidden]{display:none!important}
+</style></head><body>
+<h1>Gremio CIFUCITOS</h1>
+<section id="login"><input id="email" type="email" placeholder="Correo"><input id="pass" type="password" placeholder="Contraseña (6+)"><button class="pri" id="entrar">Entrar</button><button id="registrar">Crear mi perfil</button></section>
+<div id="app" hidden>
+<section><span id="yo"></span> <button id="salir">Salir</button></section>
+<section><b>Leer capturas</b><p>Sube las de “Miembros del gremio” (medalla) o “Contribución” (calavera). Puedes elegir varias.</p>
+<select id="tipo"><option value="puntos">Puntos (medalla)</option><option value="iras">Iras (calavera)</option></select><input type="file" id="files" accept="image/*" multiple><div id="estado"></div>
+<div id="revision" hidden><div class="t"><table id="rev"></table></div><button class="pri" id="guardar">Guardar lo revisado</button></div></section>
+<section><button id="nuevo">Agregar miembro</button><button id="discord">Traer lista de Discord</button><button id="csv">Descargar CSV</button><div class="t"><table id="tabla"></table></div></section>
+<section id="maestro" hidden><b>Solo el maestro</b><br><button class="pri" id="cerrar">Cerrar semana</button><button id="hist">Descargar historial</button><div class="t"><table id="perfiles"></table></div></section>
+</div>
+<script>
+// PON AQUÍ TUS DOS DATOS DE SUPABASE
+const sb=supabase.createClient('https://qlktkrdkbzjigciuzces.supabase.co','sb_publishable_9Hf7vGfVYkl5KKLEy5MQ5w_1_ZKsu_Z');
+const $=id=>document.getElementById(id);let M=[],rol,uid,leidos=[];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+const cred=()=>({email:$('email').value,password:$('pass').value});
+$('entrar').onclick=async()=>{ok(await sb.auth.signInWithPassword(cred()));iniciar()};
+$('registrar').onclick=async()=>{const nombre=prompt('Tu nombre en el juego');if(!nombre)return;ok(await sb.auth.signUp({...cred(),options:{data:{nombre}}}));iniciar()};
+$('salir').onclick=async()=>{await sb.auth.signOut();location.reload()};
+async function iniciar(){
+ const {data:{session}}=await sb.auth.getSession();if(!session)return;uid=session.user.id;
+ const p=ok(await sb.from('perfiles').select().eq('id',uid).single());rol=p.rol;
+ $('login').hidden=true;$('app').hidden=false;$('yo').textContent=p.nombre+' · '+({maestro:'Maestro',segundo:'Segundo maestro',pendiente:'Pendiente: pide al maestro que te apruebe'}[rol]);
+ document.querySelectorAll('#app section:not(:first-child)').forEach(s=>s.hidden=rol=='pendiente');
+ $('maestro').hidden=rol!='maestro';
+ if(rol!='pendiente')await cargar();if(rol=='maestro')await perfiles();
+}
+const campos=['nombre','discord','iras_ant','iras','puntos_ant','puntos'];
+async function cargar(){
+ M=ok(await sb.from('miembros').select().order('id'));
+ $('tabla').innerHTML='<tr><th>#<th>Juego<th>Discord<th>Iras ant.<th>Iras<th>Puntos ant.<th>Puntos<th></tr>'+M.map((m,i)=>`<tr><td>${i+1}`+campos.map(c=>`<td><input class="${c>'e'&&c!='nombre'?'n':''}" data-id="${m.id}" data-c="${c}" value="${esc(m[c])}">`).join('')+`<td>${m.oficial?' ★ ':''}${rol=='maestro'?`<button data-of="${m.id}">${m.oficial?'Quitar':'Marcar'} oficial</button>`:''}${rol=='maestro'||!m.oficial?`<button data-del="${m.id}">Borrar</button>`:''}</tr>`).join('');
+}
+$('tabla').onchange=async e=>{const {id,c}=e.target.dataset;const v=e.target.value.trim();ok(await sb.from('miembros').update({[c]:v===''?null:v}).eq('id',id));await cargar()};
+$('tabla').onclick=async e=>{const of=e.target.dataset.of;if(of){ok(await sb.from('miembros').update({oficial:!M.find(m=>m.id==of).oficial}).eq('id',of));return cargar()}const id=e.target.dataset.del;if(id&&confirm('¿Borrar a este miembro?')){ok(await sb.from('miembros').delete().eq('id',id));cargar()}};
+$('nuevo').onclick=async()=>{const nombre=prompt('Nombre en el juego');if(nombre){ok(await sb.from('miembros').insert({nombre}));cargar()}};
+
+const norm=s=>s.toLowerCase().replace(/ø/g,'o').replace(/\(.*?\)/g,'').replace(/[^a-z0-9]/g,'');
+function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]}
+function buscar(t){const x=norm(t);let best,d=99;for(const m of M){const n=norm(m.nombre),k=dist(x,n);if(k<d&&k<=(n.length<5?0:Math.floor(n.length*.3))){d=k;best=m}}return best}
+// recorta una columna (fracciones del ancho), la agranda y la deja en blanco y negro
+function recorte(img,a,b){const c=document.createElement('canvas'),w=img.width*(b-a);c.width=w*2;c.height=img.height*2;const g=c.getContext('2d');g.drawImage(img,img.width*a,0,w,img.height,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const v=(p[i]+p[i+1]+p[i+2])/3>150?0:255;p[i]=p[i+1]=p[i+2]=v}g.putImageData(d,0,0);return c}
+const ZONAS={puntos:{num:[.795,.838],nom:[.44,.56],dy:.021,re:/^\d{3,5}$/},iras:{num:[.189,.222],nom:[.18,.35],dy:-.048,re:/^\d{2,3}$/}};
+$('files').onchange=async e=>{
+ const tipo=$('tipo').value,z=ZONAS[tipo];leidos=[];$('estado').textContent='Leyendo…';
+ try{const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_pageseg_mode:'11'});
+ for(const f of e.target.files){const img=await createImageBitmap(f),H=img.height*2;
+  const nums=(await w.recognize(recorte(img,...z.num))).data.lines,noms=(await w.recognize(recorte(img,...z.nom))).data.lines;
+  const cy=l=>(l.bbox.y0+l.bbox.y1)/2;
+  for(const n of nums){const v=n.text.replace(/\D/g,'');if(!z.re.test(v))continue;
+   const y=cy(n)+z.dy*H,l=noms.filter(l=>Math.abs(cy(l)-y)<.025*H).sort((a,b)=>Math.abs(cy(a)-y)-Math.abs(cy(b)-y))[0];
+   const texto=l?l.text.trim():'',m=buscar(texto);
+   if(!leidos.some(r=>m&&r.id==m.id))leidos.push({texto,v,id:m?.id,tipo})}}
+ await w.terminate()}catch(x){$('estado').textContent='No pude leer: '+x.message;return}
+ $('estado').textContent=leidos.length+' filas leídas. Revisa antes de guardar.';$('revision').hidden=false;
+ $('rev').innerHTML='<tr><th>Leído<th>Miembro<th>'+tipo+'</tr>'+leidos.map((r,i)=>`<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m=>`<option value="${m.id}" ${m.id==r.id?'selected':''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${r.v}"></tr>`).join('');
+ e.target.value='';
+};
+$('guardar').onclick=async()=>{for(const [i,r] of leidos.entries()){const id=$('s'+i).value;if(id)ok(await sb.from('miembros').update({[r.tipo]:+$('v'+i).value}).eq('id',id))}$('revision').hidden=true;$('estado').textContent='Guardado.';cargar()};
+
+$('discord').onclick=async()=>{const lista=ok(await sb.functions.invoke('discord'));const low=s=>(s||'').toLowerCase();
+ const faltan=lista.filter(d=>!M.some(m=>[low(d.usuario),low(d.apodo)].includes(low(m.discord))));
+ if(!faltan.length)return alert('No hay nombres nuevos.');
+ if(confirm('Agregar '+faltan.length+':\n'+faltan.map(d=>d.apodo).join(', '))){ok(await sb.from('miembros').upsert(faltan.map(d=>({nombre:d.apodo,discord:d.usuario})),{onConflict:'nombre',ignoreDuplicates:true}));cargar()}};
+function bajar(nombre,filas){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+filas.map(f=>f.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n')]));a.download=nombre;a.click()}
+$('csv').onclick=()=>bajar('gremio.csv',[campos,...M.map(m=>campos.map(c=>m[c]))]);
+async function perfiles(){const P=ok(await sb.from('perfiles').select().neq('id',uid));
+ $('perfiles').innerHTML=P.map(p=>`<tr><td>${esc(p.nombre)}<td>${p.rol}<td><button data-id="${p.id}" data-rol="${p.rol=='segundo'?'pendiente':'segundo'}">${p.rol=='segundo'?'Quitar segundo maestro':'Aprobar como segundo'}</button></tr>`).join('')}
+$('perfiles').onclick=async e=>{const {id,rol}=e.target.dataset;if(id&&confirm('¿Confirmas el cambio?')){ok(await sb.from('perfiles').update({rol}).eq('id',id));perfiles()}};
+$('cerrar').onclick=async()=>{if(confirm('Lo actual pasa a “anterior” y se guarda en el historial. ¿Seguir?')){ok(await sb.rpc('cerrar_semana'));cargar()}};
+$('hist').onclick=async()=>{const h=ok(await sb.from('historial').select().order('fecha'));bajar('historial.csv',[['fecha',...campos],...h.flatMap(s=>s.datos.map(m=>[s.fecha,...campos.map(c=>m[c])]))])};
+iniciar();
+</script></body></html>
