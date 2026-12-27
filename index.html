@@ -81,5 +81,9 @@ async function perfiles(){const P=ok(await sb.from('perfiles').select().neq('id'
 $('perfiles').onclick=async e=>{const {id,rol}=e.target.dataset;if(id&&confirm('¿Confirmas el cambio?')){ok(await sb.from('perfiles').update({rol}).eq('id',id));perfiles()}};
 $('cerrar').onclick=async()=>{if(confirm('Lo actual pasa a “anterior” y se guarda en el historial. ¿Seguir?')){ok(await sb.rpc('cerrar_semana'));cargar()}};
 $('hist').onclick=async()=>{const h=ok(await sb.from('historial').select().order('fecha'));bajar('historial.csv',[['fecha',...campos],...h.flatMap(s=>s.datos.map(m=>[s.fecha,...campos.map(c=>m[c])]))])};
+ perfiles=async function(){
+ const P=ok(await sb.from('perfiles').select().neq('id',uid)),C=ok(await sb.rpc('lista_cuentas'));
+ $('perfiles').innerHTML=P.map(p=>`<tr><td>${esc(p.nombre)}<td>${esc(C.find(c=>c.id==p.id)?.correo)}<td>${p.rol}<td><button data-id="${p.id}" data-rol="${p.rol=='segundo'?'pendiente':'segundo'}">${p.rol=='segundo'?'Quitar segundo maestro':'Aprobar como segundo'}</button><button data-reset="${p.id}">Nueva contraseña</button></tr>`).join('')};
+$('perfiles').addEventListener('click',async e=>{const usuario=e.target.dataset.reset;if(!usuario)return;const nueva=prompt('Contraseña nueva (mínimo 6)');if(nueva){ok(await sb.rpc('cambiar_clave',{usuario,nueva}));alert('Listo, pásasela en privado.')}});
 iniciar();
 </script></body></html>
