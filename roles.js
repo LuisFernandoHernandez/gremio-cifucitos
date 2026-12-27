@@ -15,6 +15,9 @@ tr.nuevo td{background:#f3c96922}
     const filas = $('tabla').rows;
     if (!filas.length) return;
     filas[0].lastElementChild.textContent = 'Rol';
+    // Cerrar semana queda bajo la tabla para maestro y segundos
+    const bajoTabla = $('tabla').closest('section');
+    if ($('cerrar').parentNode !== bajoTabla) bajoTabla.append($('cerrar'));
     M.forEach((m, i) => {
       const fila = filas[i + 1];
       if (!fila) return;
@@ -23,6 +26,11 @@ tr.nuevo td{background:#f3c96922}
       fila.classList.toggle('nuevo', !!nuevo);
       // Solo es texto de guía: no se guarda ni afecta los números
       fila.querySelectorAll('input[data-c]').forEach(c => {
+        if (c.dataset.c === 'iras' || c.dataset.c === 'puntos') {
+          c.disabled = !!nuevo;
+          c.style.cursor = nuevo ? 'default' : '';
+          c.style.opacity = nuevo ? '.55' : '';
+        }
         if (c.dataset.c.endsWith('_ant')) c.placeholder = '-';
         else if (c.dataset.c === 'iras' || c.dataset.c === 'puntos') c.placeholder = nuevo ? 'En prueba' : '';
       });
@@ -38,6 +46,8 @@ tr.nuevo td{background:#f3c96922}
   }
   new MutationObserver(pintar).observe($('tabla'), { childList: true });
   pintar();
+  // Revisa cada minuto para desbloquear sin recargar (si nadie está escribiendo)
+  setInterval(() => { if (!$('tabla').contains(document.activeElement)) pintar(); }, 60000);
 
   $('tabla').addEventListener('click', async e => {
     const id = e.target.dataset.prueba;
