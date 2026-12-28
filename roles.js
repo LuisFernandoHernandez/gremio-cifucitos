@@ -473,3 +473,12 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
   });
   nav.addEventListener('change', () => { caja.hidden = true; });
 })();
+
+// Muestra el login solo si no hay una sesión abierta
+(() => {
+  const mostrar = () => { if ($('app').hidden) $('login').hidden = false; };
+  sb.auth.getSession().then(({ data }) => {
+    if (!data.session) return mostrar();
+    setTimeout(mostrar, 8000); // si algo falla al cargar, se puede volver a entrar
+  }).catch(mostrar);
+})();
