@@ -534,3 +534,59 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
   setInterval(resumen, 60000);
   datos();
 })();
+
+// Nombres claros para las dos descargas
+$('csv').textContent = 'Descargar semana actual';
+$('csv').title = 'La tabla de ahora, en un archivo para Excel';
+$('hist').textContent = 'Descargar semanas cerradas';
+$('hist').title = 'Todas las semanas guardadas, con su fecha';
+
+// Descargas en Excel
+(() => {
+  let libreria;
+  const cargarExcel = () => libreria ||= new Promise((bien, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    s.onload = bien;
+    s.onerror = () => { libreria = null; mal(new Error('No se pudo cargar Excel')); };
+    document.head.append(s);
+  });
+  const fecha = f => new Date(f).toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+
+  function hoja(libro, titulo, miembros) {
+    let nombre = titulo, n = 2;
+    while (libro.getWorksheet(nombre)) nombre = `${titulo} (${n++})`;
+    const h = libro.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
+    h.columns = [['#', 6], ['Juego', 24], ['Discord', 24], ['Rol', 18], ['Iras ant.', 11], ['Iras', 11], ['Puntos ant.', 14], ['Puntos', 11]]
+      .map(([header, width]) => ({ header, width }));
+    miembros.forEach((m, i) => h.addRow([i + 1, m.nombre, m.discord ?? '-', m.maestro ? 'Maestro' : m.oficial ? 'Segundo Maestro' : 'Miembro',
+      m.iras_ant ?? '-', m.iras ?? '-', m.puntos_ant ?? '-', m.puntos ?? '-']));
+    h.eachRow((fila, i) => fila.eachCell(c => {
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.border = { bottom: { style: 'thin', color: { argb: 'FFBFC9D9' } } };
+      if (i === 1) {
+        c.font = { bold: true, color: { argb: 'FFF3C969' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10224A' } };
+      }
+    }));
+  }
+  async function bajarExcel(archivo, llenar) {
+    try {
+      await cargarExcel();
+      const libro = new ExcelJS.Workbook();
+      await llenar(libro);
+      if (!libro.worksheets.length) return alert('Todavía no hay semanas cerradas.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([await libro.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = archivo;
+      a.click();
+    } catch (e) {
+      alert('No se pudo crear el Excel: ' + e.message);
+    }
+  }
+  $('csv').onclick = () => bajarExcel(`CIFUCITOS ${fecha(Date.now())}.xlsx`, libro => hoja(libro, 'Semana actual', M));
+  // Una pestaña por cada semana cerrada
+  $('hist').onclick = () => bajarExcel('CIFUCITOS historial.xlsx', async libro => {
+    ok(await sb.from('historial').select().order('fecha')).forEach(s => hoja(libro, fecha(s.fecha), s.datos || []));
+  });
+})();
