@@ -393,3 +393,39 @@ background:linear-gradient(#1d3b6e,#0b1834);border:1px solid #d9a53a;border-radi
   new MutationObserver(vestir).observe(tabla, { childList: true });
   if (tabla.rows.length) vestir();
 })();
+
+// Alertas por puntos de contribución bajos
+(() => {
+  const MINIMO = 3000;
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#alertas{padding:14px;margin:12px 0;border-radius:12px;background:#2a1b2e;border:1px solid #ff7b7b}
+#alertas p{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#0007}
+#alertas .expulsar{color:#ff9d9d;font-weight:700}
+#alertas .vigilar{color:#ffd58a}
+tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
+</style>`);
+  $('pestanas').insertAdjacentHTML('beforebegin', '<div id="alertas" hidden></div>');
+
+  function revisar() {
+    const filas = $('tabla').rows, avisos = [];
+    // Miércoles de El Salvador (UTC-6), desde medianoche hasta el reset de las 6 p. m.
+    const ahora = new Date(Date.now() - 6 * 3600000);
+    const toca = ahora.getUTCDay() === 3 && ahora.getUTCHours() < 18;
+    M.forEach((m, i) => {
+      filas[i + 1]?.classList.remove('bajo', 'cero');
+      if (!toca) return;
+      const fila = filas[i + 1], puntos = m.puntos ?? m.puntos_ant;
+      // Quien está en prueba todavía no puede sumar puntos
+      if (!fila || puntos == null || puntos >= MINIMO || fila.classList.contains('nuevo')) return;
+      fila.classList.add(puntos === 0 ? 'cero' : 'bajo');
+      avisos.push({ nombre: m.nombre, puntos, semana: m.puntos == null ? 'semana anterior' : 'semana actual' });
+    });
+    $('alertas').hidden = !avisos.length;
+    $('alertas').innerHTML = `<b>Alertas del gremio (${avisos.length})</b>` + avisos.sort((a, b) => a.puntos - b.puntos).map(a => a.puntos === 0
+      ? `<p class="expulsar">⛔ ${esc(a.nombre)} tiene 0 puntos (${a.semana}): necesita ser expulsado.</p>`
+      : `<p class="vigilar">⚠️ ${esc(a.nombre)} tiene ${a.puntos} puntos (${a.semana}): hay que estar pendientes.</p>`).join('');
+  }
+  new MutationObserver(revisar).observe($('tabla'), { childList: true });
+  if ($('tabla').rows.length) revisar();
+  setInterval(() => { if ($('tabla').rows.length) revisar(); }, 60000);
+})();
