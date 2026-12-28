@@ -429,3 +429,47 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
   if ($('tabla').rows.length) revisar();
   setInterval(() => { if ($('tabla').rows.length) revisar(); }, 60000);
 })();
+
+// Pestaña de estadísticas de iras
+(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#estad{padding:14px;margin:8px 0 12px;background:#10224aee;border:1px solid #b98a32;border-radius:12px}
+#estad .fila{display:grid;grid-template-columns:minmax(90px,170px) 1fr 100px;gap:10px;align-items:center;margin:6px 0}
+#estad .fila span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#estad .barra{height:14px;background:#071129;border-radius:8px;overflow:hidden}
+#estad .barra i{display:block;height:100%;background:linear-gradient(90deg,#2f7dff,#f3c969);border-radius:8px}
+#estad .sube{color:#5fe08a}#estad .baja{color:#ff8a8a}
+</style>`);
+  const nav = $('pestanas'), actual = $('tabla').closest('section');
+  actual.insertAdjacentHTML('beforebegin', '<div id="estad" hidden></div>');
+  const caja = $('estad');
+
+  function dibujar() {
+    // Usa la lista actual: quien se borra deja de aparecer
+    const datos = M.map(m => ({ nombre: m.nombre, v: m.iras ?? m.iras_ant, cambio: m.iras != null && m.iras_ant != null ? m.iras - m.iras_ant : null }))
+      .sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
+    const con = datos.filter(d => d.v != null), tope = Math.max(1, ...con.map(d => d.v));
+    const total = con.reduce((s, d) => s + d.v, 0);
+    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}</p>` +
+      datos.map((d, i) => `<div class="fila"><span title="${esc(d.nombre)}">${i + 1}. ${esc(d.nombre)}</span><div class="barra"><i style="width:${d.v == null ? 0 : d.v / tope * 100}%"></i></div><span>${d.v ?? 'Sin datos'} ${d.cambio ? `<small class="${d.cambio > 0 ? 'sube' : 'baja'}">${d.cambio > 0 ? '▲' : '▼'}${Math.abs(d.cambio)}</small>` : ''}</span></div>`).join('');
+  }
+  function boton() {
+    if (!nav.querySelector('[data-estad]')) nav.insertAdjacentHTML('beforeend', '<button data-estad>Estadísticas</button>');
+  }
+  new MutationObserver(boton).observe(nav, { childList: true });
+  new MutationObserver(() => { if (!caja.hidden) dibujar(); }).observe($('tabla'), { childList: true });
+  boton();
+
+  nav.addEventListener('click', e => {
+    if (e.target.tagName !== 'BUTTON') return;
+    const ver = e.target.hasAttribute('data-estad');
+    caja.hidden = !ver;
+    if (!ver) return;
+    dibujar();
+    actual.hidden = true;
+    $('semana').hidden = true;
+    nav.querySelectorAll('.activa').forEach(b => b.classList.remove('activa'));
+    e.target.classList.add('activa');
+  });
+  nav.addEventListener('change', () => { caja.hidden = true; });
+})();
