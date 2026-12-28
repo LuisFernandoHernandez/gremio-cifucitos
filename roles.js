@@ -482,3 +482,55 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
     setTimeout(mostrar, 8000); // si algo falla al cargar, se puede volver a entrar
   }).catch(mostrar);
 })();
+
+// Tarjeta de perfil
+(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#perfil{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+#perfil .avatar{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:700 1.6rem Cinzel,serif;color:#f3c969;background:#081530;border:2px solid #d9a53a;box-shadow:0 0 16px #1677ff88}
+#perfil .nombre{font:700 1.25rem Cinzel,serif;display:block}
+#perfil .insignia{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.8rem;font-weight:700;background:#f3c969;color:#1a1204;margin-right:8px}
+#perfil small{color:#a9bfe6}
+#perfil .acciones{margin-left:auto}
+#resumen{width:100%}
+#resumen div{background:#081530aa;border:1px solid #35527e;border-radius:10px;padding:8px 12px}
+#resumen strong{display:block;font-size:1.2rem;color:#f3c969}
+</style>`);
+  const yo = $('yo'), salir = $('salir');
+  yo.hidden = true;
+  yo.insertAdjacentHTML('afterend', `<div id="perfil"><div class="avatar"></div><div><span class="nombre"></span><span class="insignia"></span><small></small></div>
+    <div class="acciones"><button id="miclave">Cambiar mi contraseña</button></div><div id="resumen"></div></div>`);
+  const perfil = $('perfil'), pon = (sel, t) => perfil.querySelector(sel).textContent = t;
+  perfil.querySelector('.acciones').append(salir);
+  salir.textContent = 'Cerrar sesión';
+
+  async function datos() {
+    if (!yo.textContent) return;
+    const [nombre] = yo.textContent.split(' · ');
+    pon('.avatar', nombre.charAt(0).toUpperCase());
+    pon('.nombre', nombre);
+    pon('.insignia', { maestro: 'Maestro', segundo: 'Segundo Maestro', pendiente: 'Por aprobar' }[rol]);
+    const { data } = await sb.auth.getSession();
+    pon('small', data.session?.user.email ?? '');
+    resumen();
+  }
+  function resumen() {
+    if (rol === 'pendiente') { $('resumen').innerHTML = '<div>Pide al maestro que apruebe tu cuenta.</div>'; return; }
+    // Próximo reset: jueves 00:00 UTC
+    const h = new Date(), fin = Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), h.getUTCDate() + ((4 - h.getUTCDay() + 7) % 7 || 7));
+    const min = Math.floor((fin - h) / 60000);
+    $('resumen').innerHTML = `<div>Próximo reset en<strong>${Math.floor(min / 1440)} d ${Math.floor(min / 60) % 24} h ${min % 60} min</strong></div>`;
+  }
+  $('miclave').onclick = async () => {
+    const respuesta = pedir('Tu contraseña nueva (mínimo 6)');
+    const campo = document.querySelector('dialog[open] input');
+    if (campo) campo.type = 'password';
+    const password = await respuesta;
+    if (!password) return;
+    ok(await sb.auth.updateUser({ password }));
+    alert('Tu contraseña se cambió.');
+  };
+  new MutationObserver(datos).observe(yo, { childList: true });
+  setInterval(resumen, 60000);
+  datos();
+})();
