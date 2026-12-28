@@ -15,3 +15,6 @@ button:hover{filter:brightness(1.25)}
 #login input,#login button{margin:0;padding:12px}
 #registrar{background:transparent}
 body:has(#app:not([hidden])) h1{height:110px}
+/* Mientras se comprueba la sesión */
+body:has(#login[hidden]):has(#app[hidden])::after{content:"Verificando tu sesión…";display:block;text-align:center;margin-top:32px;font:700 1.15rem Cinzel,serif;color:#f3c969;animation:latido 1.2s ease-in-out infinite alternate}
+@keyframes latido{from{opacity:.35}to{opacity:1}}
