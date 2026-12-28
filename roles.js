@@ -365,3 +365,31 @@ background:linear-gradient(#1d3b6e,#0b1834);border:1px solid #d9a53a;border-radi
   $('tabla').addEventListener('focusout', () => { editando = ''; avisar(); });
   conectar();
 })();
+
+// Sección de cuentas de los Segundos Maestros
+(() => {
+  const seccion = $('maestro'), tabla = $('perfiles'), boton = $('hist');
+  seccion.querySelector('b').textContent = 'Cuentas de Segundos Maestros';
+  seccion.querySelector('br')?.remove();
+  seccion.querySelector('b').insertAdjacentHTML('afterend', '<p style="margin:6px 0;color:#cfe0ff">Aprueba nuevos accesos, quita permisos o cambia contraseñas.</p>');
+  // Las descargas quedan juntas; el historial sigue siendo solo del maestro
+  $('csv').after(boton);
+  boton.hidden = true;
+  new MutationObserver(() => { boton.hidden = rol !== 'maestro'; }).observe($('yo'), { childList: true });
+
+  function vestir() {
+    if (tabla.querySelector('th')) return;
+    const filas = [...tabla.rows];
+    filas.forEach(f => {
+      const c = f.cells[f.cells.length - 2];
+      const nombres = { segundo: 'Segundo Maestro', pendiente: 'Por aprobar' };
+      c.textContent = nombres[c.textContent] || c.textContent;
+      c.style.cssText = 'font-weight:700;color:' + (c.textContent === 'Por aprobar' ? '#ffb765' : '#f3c969');
+    });
+    tabla.insertAdjacentHTML('afterbegin', filas.length
+      ? '<thead><tr><th>Nombre<th>Correo<th>Estado<th>Acciones</tr></thead>'
+      : '<thead><tr><th style="font-weight:400">Todavía no hay cuentas de Segundos Maestros.</tr></thead>');
+  }
+  new MutationObserver(vestir).observe(tabla, { childList: true });
+  if (tabla.rows.length) vestir();
+})();
