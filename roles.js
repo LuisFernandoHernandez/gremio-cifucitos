@@ -214,7 +214,7 @@ function digito(g) {
   function revisar(tipo) {
     $('revision').hidden = false;
     $('estado').textContent = leidos.length + ' filas leídas. Revisa antes de guardar.';
-    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"><td><button data-quitar="${i}" title="Quitar esta fila">✕ Quitar</button></tr>`).join('');
+    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"><td><button data-quitar="${i}" title="Quitar esta fila" aria-label="Quitar esta fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></tr>`).join('');
     avisos(tipo);
   }
 
@@ -637,3 +637,10 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
   new MutationObserver(recuperar).observe($('tabla'), { childList: true });
   recuperar();
 })();
+
+// Botón de basura
+document.head.insertAdjacentHTML('beforeend', `<style>
+#rev button[data-quitar]{width:38px;height:38px;padding:0;display:inline-grid;place-items:center;border:1px solid #ff7b7b66;border-radius:10px;background:#ff5d5d14;color:#ff9d9d;transition:background .15s,transform .15s}
+#rev button[data-quitar]:hover{background:#c73b3b;color:#fff;transform:scale(1.08)}
+#rev button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+</style>`);
