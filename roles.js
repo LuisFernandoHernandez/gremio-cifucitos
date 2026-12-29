@@ -214,7 +214,7 @@ function digito(g) {
   function revisar(tipo) {
     $('revision').hidden = false;
     $('estado').textContent = leidos.length + ' filas leídas. Revisa antes de guardar.';
-    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"><td><button data-quitar="${i}" title="Quitar esta fila" aria-label="Quitar esta fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></tr>`).join('');
+    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '<th>Quitar</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"><td><button data-quitar="${i}" title="Quitar esta fila" aria-label="Quitar esta fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></tr>`).join('');
     avisos(tipo);
   }
 
