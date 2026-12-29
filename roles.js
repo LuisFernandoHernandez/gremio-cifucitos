@@ -311,10 +311,10 @@ background:linear-gradient(#1d3b6e,#0b1834);border:1px solid #d9a53a;border-radi
 #feed{overflow-y:auto;display:flex;flex-direction:column;gap:6px;border-top:1px solid #35527e;padding-top:8px}
 #feed div{background:#0a1631;border-radius:10px;padding:8px 10px}
 #feed small{display:block;color:#8fa6d0}
-#ahora:not(:empty){background:#7a4a0a;color:#ffe2a8;border-radius:8px;padding:8px 10px;margin:8px 0;white-space:pre-line}
+#ahora:not(:empty){position:fixed;left:16px;bottom:16px;z-index:16;max-width:min(360px,56vw);background:#7a4a0a;color:#ffe2a8;border:1px solid #f3c969;border-radius:12px;padding:10px 14px;font-weight:700;white-space:pre-line;box-shadow:0 8px 24px #000a}
 </style>`);
   document.body.insertAdjacentHTML('beforeend', '<button id="abrir" hidden>Actividad</button><div id="panel" hidden><b>Conectados</b><ul id="gente"></ul><div id="feed"></div></div>');
-  $('files').closest('section').insertAdjacentHTML('afterbegin', '<div id="ahora"></div>');
+  document.body.insertAdjacentHTML('beforeend', '<div id="ahora" role="status"></div>');
   $('abrir').onclick = () => { $('panel').hidden = !$('panel').hidden; $('feed').scrollTop = $('feed').scrollHeight; };
 
   const FRASES = {
@@ -347,7 +347,8 @@ background:linear-gradient(#1d3b6e,#0b1834);border:1px solid #d9a53a;border-radi
     const gente = Object.values(canal.presenceState()).map(v => ({ ...v[v.length - 1], haciendo: v.map(x => x.haciendo).find(Boolean) }));
     $('gente').innerHTML = gente.map(p => `<li>${esc(p.nombre)}${p.id === uid ? ' (tú)' : ''} <small>${esc(p.haciendo || '')}</small></li>`).join('');
     $('abrir').textContent = `Actividad · ${gente.length} en línea`;
-    $('ahora').textContent = gente.filter(p => p.id !== uid && p.haciendo).map(p => `${p.nombre} ${p.haciendo}.`).join('\n');
+    $('ahora').textContent = gente.filter(p => p.haciendo).map(p => `🔴 En vivo: ${p.nombre}${p.id === uid ? ' (tú)' : ''} ${p.haciendo}.`).join('\n');
+    window.otrosHaciendo = gente.filter(p => p.id !== uid && p.haciendo);
   }
 
   async function conectar() {
@@ -644,3 +645,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #rev button[data-quitar]:hover{background:#c73b3b;color:#fff;transform:scale(1.08)}
 #rev button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 </style>`);
+
+// Pide confirmación si otra persona está trabajando en lo mismo
+(() => {
+  const guardar = $('guardar').onclick;
+  $('guardar').onclick = async () => {
+    const que = leidos[0]?.tipo === 'iras' ? 'las iras' : 'los puntos';
+    const otros = (window.otrosHaciendo || []).filter(p => p.haciendo.endsWith(que));
+    if (otros.length && !await confirmar(`${otros.map(p => p.nombre).join(' y ')} también está trabajando en ${que}. ¿Guardar de todos modos?`)) return;
+    await guardar();
+  };
+})();
