@@ -214,11 +214,21 @@ function digito(g) {
   function revisar(tipo) {
     $('revision').hidden = false;
     $('estado').textContent = leidos.length + ' filas leídas. Revisa antes de guardar.';
-    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"></tr>`).join('');
+    $('rev').innerHTML = '<tr><th>Leído<th>Miembro<th>' + tipo + '</tr>' + leidos.map((r, i) => `<tr><td>${esc(r.texto)}<td><select id="s${i}"><option value="">— omitir —</option>${M.map(m => `<option value="${m.id}" ${m.id == r.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select><td><input class="n" id="v${i}" value="${esc(r.v)}"><td><button data-quitar="${i}" title="Quitar esta fila">✕ Quitar</button></tr>`).join('');
     avisos(tipo);
   }
 
   window.mostrarRevision = revisar;
+
+  // Quita una sola fila, conservando las correcciones de las demás
+  $('rev').addEventListener('click', e => {
+    const n = e.target.dataset.quitar;
+    if (n === undefined) return;
+    leidos = leidos.map((r, i) => ({ ...r, id: $('s' + i).value, v: $('v' + i).value }));
+    const [quitada] = leidos.splice(+n, 1);
+    if (leidos.length) revisar(quitada.tipo);
+    else $('descartar').click();
+  });
 
   // Lo nuevo se suma a lo que aún no has guardado (del mismo tipo)
   async function procesar(archivos) {
