@@ -218,6 +218,8 @@ function digito(g) {
     avisos(tipo);
   }
 
+  window.mostrarRevision = revisar;
+
   // Lo nuevo se suma a lo que aún no has guardado (del mismo tipo)
   async function procesar(archivos) {
     archivos = archivos.filter(f => f.type.startsWith('image/'));
@@ -589,4 +591,39 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
   $('hist').onclick = () => bajarExcel('CIFUCITOS historial.xlsx', async libro => {
     ok(await sb.from('historial').select().order('fecha')).forEach(s => hoja(libro, fecha(s.fecha), s.datos || []));
   });
+})();
+
+// La revisión sin guardar sobrevive a una recarga
+(() => {
+  const clave = () => 'revision:' + uid;
+  const borrar = () => { try { localStorage.removeItem(clave()); } catch {} };
+  function recordar() {
+    if ($('revision').hidden || !leidos.length) return;
+    const filas = leidos.map((r, i) => ({ ...r, id: $('s' + i)?.value ?? r.id, v: $('v' + i)?.value ?? r.v }));
+    try { localStorage.setItem(clave(), JSON.stringify({ hora: Date.now(), filas })); } catch {}
+  }
+  new MutationObserver(recordar).observe($('rev'), { childList: true });
+  $('rev').addEventListener('input', recordar);
+  $('rev').addEventListener('change', recordar);
+
+  const guardar = $('guardar').onclick;
+  $('guardar').onclick = async () => { await guardar(); borrar(); };
+  $('descartar').addEventListener('click', borrar);
+
+  let recuperada = false;
+  function recuperar() {
+    if (recuperada || !M.length) return;
+    recuperada = true;
+    let dato;
+    try { dato = JSON.parse(localStorage.getItem(clave())); } catch {}
+    if (!dato?.filas?.length) return;
+    // Lo leído antes del último reset ya no sirve
+    const f = new Date(dato.hora), reset = Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate() + ((4 - f.getUTCDay() + 7) % 7 || 7));
+    if (Date.now() >= reset) return borrar();
+    leidos = dato.filas;
+    $('tipo').value = leidos[0].tipo;
+    mostrarRevision(leidos[0].tipo);
+  }
+  new MutationObserver(recuperar).observe($('tabla'), { childList: true });
+  recuperar();
 })();
