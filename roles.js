@@ -703,13 +703,16 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     try {
       $('estadoAviso').textContent = 'Leyendo…';
       $('tipo').value = 'puntos';
-      await window.leerCapturas({ files: archivos, value: '' });
+      await window.leerCapturas({ target: { files: archivos, value: '' } });
       const filas = leidos;
+      const fallo = $('estado').textContent.startsWith('No pude leer') ? $('estado').textContent : '';
       leidos = antes; $('tipo').value = tipo; $('estado').textContent = '';
+      if (fallo) { $('estadoAviso').textContent = fallo; return; }
       const minimo = +$('minimo').value, claros = [];
       dudosos = [];
       for (const f of filas) {
         const m = M.find(m => m.id == f.id);
+        if (!m && f.v !== '' && +f.v >= minimo) continue;
         if (!m || f.v === '') dudosos.push({ m, nombre: m?.nombre ?? f.texto + ' (no reconocido)' });
         else if (+f.v < minimo && !enPrueba(m.id)) claros.push({ m, puntos: +f.v });
       }
