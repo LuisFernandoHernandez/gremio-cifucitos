@@ -642,9 +642,9 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
 
 // Botón de basura
 document.head.insertAdjacentHTML('beforeend', `<style>
-#rev button[data-quitar]{width:38px;height:38px;padding:0;display:inline-grid;place-items:center;border:1px solid #ff7b7b66;border-radius:10px;background:#ff5d5d14;color:#ff9d9d;transition:background .15s,transform .15s}
-#rev button[data-quitar]:hover{background:#c73b3b;color:#fff;transform:scale(1.08)}
-#rev button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#rev button[data-quitar],#avisos .basura{width:38px;height:38px;padding:0;display:inline-grid;place-items:center;border:1px solid #ff7b7b66;border-radius:10px;background:#ff5d5d14;color:#ff9d9d;transition:background .15s,transform .15s}
+#rev button[data-quitar]:hover,#avisos .basura:hover{background:#c73b3b;color:#fff;transform:scale(1.08)}
+#rev button svg,#avisos .basura svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 </style>`);
 
 // Pide confirmación si otra persona está trabajando en lo mismo
@@ -661,21 +661,33 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 // Cuadro de avisos por Discord (no toca la tabla oficial)
 (() => {
   $('files').closest('section').insertAdjacentHTML('afterend', `<section id="avisos"><b>Avisos de puntos</b>
-    <p>Sube o pega (con el mouse encima de este cuadro) capturas de puntos. No cambian la tabla.</p>
+    <p>Capturas de puntos para avisar. No cambian la tabla.</p>
     <select id="minimo"><option value="1000">Mínimo 1000 (desde el domingo)</option><option value="3000">Mínimo 3000 (miércoles)</option></select>
-    <input type="file" id="fotosAviso" accept="image/*" multiple><div id="estadoAviso"></div><div class="t"><table id="listaAvisos"></table></div></section>`);
+    <input type="file" id="fotosAviso" accept="image/*" multiple><div id="zonaAviso" style="border:2px dashed #b98a32;border-radius:10px;padding:18px;margin:8px 0;text-align:center">Arrastra tus capturas aquí o pégalas con Ctrl+V (con el mouse encima)<br><button id="pegarAviso">Pegar captura</button></div><div id="estadoAviso"></div><div class="t"><table id="listaAvisos"></table></div></section>`);
   $('minimo').value = new Date(Date.now() - 6 * 3600000).getUTCDay() === 3 ? '3000' : '1000';
   let dudosos = [], ocupado = false;
   const reset = () => { const h = new Date(); return new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), h.getUTCDate() + ((4 - h.getUTCDay() + 7) % 7 || 7))); };
   const semana = () => reset().toISOString().slice(0, 10);
   const enPrueba = id => { const i = M.findIndex(m => m.id == id); return $('tabla').rows[i + 1]?.classList.contains('nuevo'); };
 
+  const basura = dato => `<button class="basura" ${dato} title="Quitar" aria-label="Quitar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`;
+  const clave = () => 'pendientes:' + uid + ':' + semana();
+  const guardarDudosos = () => { try { localStorage.setItem(clave(), JSON.stringify(dudosos.map(d => ({ id: d.m?.id, nombre: d.nombre })))); } catch {} };
+  let recuperado = false;
+  function recuperar() {
+    if (recuperado || !M.length) return;
+    recuperado = true;
+    try { dudosos = (JSON.parse(localStorage.getItem(clave())) || []).map(d => ({ nombre: d.nombre, m: M.find(m => m.id == d.id) })); } catch {}
+  }
+
   async function pintar() {
+    if ($('listaAvisos').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    recuperar();
     const r = await sb.from('avisos').select().eq('semana', semana()).order('fecha', { ascending: false });
     if (r.error) return;
     const estados = { enviado: '✅ Ya fue notificado', error: '❌ No enviado', enviando: '⏳ Enviando' };
-    $('listaAvisos').innerHTML = r.data.map(a => `<tr><td>${esc(a.nombre)}<td>${a.puntos} / ${a.minimo}<td>${estados[a.estado]}<br><small>${esc(a.por)}, ${new Date(a.fecha).toLocaleString('es-SV')}</small><td>${a.estado === 'enviado' ? '' : `<button data-reintentar="${a.id}">Notificar</button>`}</tr>`).join('') +
-      dudosos.map((d, i) => `<tr><td>${esc(d.nombre)}<td><input class="n" id="d${i}" placeholder="puntos"><td>⚠️ Pendiente de revisar<td><button data-dudoso="${i}">Notificar</button></tr>`).join('');
+    $('listaAvisos').innerHTML = r.data.map(a => `<tr><td>${esc(a.nombre)}<td>${a.puntos} / ${a.minimo}<td>${estados[a.estado]}<br><small>${esc(a.por)}, ${new Date(a.fecha).toLocaleString('es-SV')}</small><td>${a.estado === 'enviado' ? '' : `<button data-reintentar="${a.id}">Notificar</button> `}${basura(`data-borrar="${a.id}"`)}</tr>`).join('') +
+      dudosos.map((d, i) => `<tr><td>${esc(d.nombre)}<td><input class="n" id="d${i}" placeholder="puntos"><td>⚠️ Pendiente de revisar<td><button data-dudoso="${i}">Notificar</button> ${basura(`data-quitardudoso="${i}"`)}</tr>`).join('');
   }
   async function enviar(filas) {
     if (!filas.length) return;
@@ -716,6 +728,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
         if (!m || f.v === '') dudosos.push({ m, nombre: m?.nombre ?? f.texto + ' (no reconocido)' });
         else if (+f.v < minimo && !enPrueba(m.id)) claros.push({ m, puntos: +f.v });
       }
+      guardarDudosos();
       await registrar(claros);
       $('estadoAviso').textContent = `${filas.length} leídos, ${claros.length} por debajo de ${minimo}.`;
     } finally {
@@ -730,7 +743,18 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     procesar([...e.clipboardData.files]);
   }, true);
   $('listaAvisos').onclick = async e => {
-    const { reintentar, dudoso } = e.target.dataset;
+    const { reintentar, dudoso, borrar, quitardudoso } = e.target.dataset;
+    document.activeElement?.blur();
+    if (borrar) {
+      if (!await confirmar('¿Quitar este aviso? Si vuelves a subir la captura, se enviará otra vez.')) return;
+      ok(await sb.from('avisos').delete().eq('id', borrar));
+      return pintar();
+    }
+    if (quitardudoso !== undefined) {
+      dudosos.splice(+quitardudoso, 1);
+      guardarDudosos();
+      return pintar();
+    }
     if (reintentar) {
       e.target.disabled = true;
       await enviar(ok(await sb.from('avisos').select().eq('id', reintentar)));
@@ -739,9 +763,26 @@ document.head.insertAdjacentHTML('beforeend', `<style>
       if (!d.m) return alert('No reconocí a esta persona. Vuelve a tomar la captura.');
       if (!/^\d+$/.test(puntos) || +puntos >= +$('minimo').value) return alert('Escribe los puntos; deben ser menores al mínimo.');
       dudosos.splice(+dudoso, 1);
+      guardarDudosos();
       await registrar([{ m: d.m, puntos: +puntos }]);
     } else return;
     pintar();
   };
   new MutationObserver(pintar).observe($('tabla'), { childList: true });
+  // Los demás encargados ven los avisos sin recargar
+  setInterval(() => { if (!$('app').hidden && M.length) pintar(); }, 15000);
+  $('avisos').addEventListener('drop', e => procesar([...e.dataTransfer.files]));
+  $('pegarAviso').onclick = async () => {
+    try {
+      const archivos = [];
+      for (const item of await navigator.clipboard.read()) {
+        const tipo = item.types.find(t => t.startsWith('image/'));
+        if (tipo) archivos.push(new File([await item.getType(tipo)], 'captura.png', { type: tipo }));
+      }
+      if (!archivos.length) return alert('No hay ninguna imagen en el portapapeles.');
+      procesar(archivos);
+    } catch {
+      alert('El navegador no permitió leer el portapapeles. Usa Ctrl+V.');
+    }
+  };
 })();
