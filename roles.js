@@ -693,7 +693,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     if (!filas.length) return;
     for (const minimo of new Set(filas.map(f => f.minimo))) {
       const grupo = filas.filter(f => f.minimo === minimo);
-      const items = grupo.map(f => { const m = M.find(m => m.id == f.miembro_id); return { nombre: f.nombre, discord: m?.discord, id: m?.discord_id, puntos: f.puntos }; });
+      const items = grupo.map(f => { const m = M.find(m => m.id == f.miembro_id); return { nombre: f.nombre, discord: m?.discord, id: m?.discord_id, compartida: !!m?.discord_id && M.filter(x => x.discord_id === m.discord_id).length > 1, puntos: f.puntos }; });
       const r = await sb.functions.invoke('discord', { body: { accion: 'avisar', minimo, reset: reset().getTime() / 1000, items } });
       const enviado = !r.error && r.data?.ok;
       ok(await sb.from('avisos').update({ estado: enviado ? 'enviado' : 'error', fecha: new Date().toISOString() }).in('id', grupo.map(f => f.id)));
@@ -796,16 +796,22 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     const porNombre = (d, m) => !m.discord_id && nombres(d).some(n => n === norm(m.discord || '') || n === norm(m.nombre));
     const nuevos = [], cambios = [], vistos = new Set();
     for (const d of lista) {
-      const m = M.find(m => m.discord_id === d.id) || M.find(m => !vistos.has(m.id) && porNombre(d, m));
-      if (!m) { nuevos.push(d); continue; }
-      vistos.add(m.id);
-      // Si cambió de nombre, se actualiza su columna Discord; la columna Juego no se toca
-      if (m.discord_id && !nombres(d).includes(norm(m.discord || ''))) {
-        ok(await sb.from('miembros').update({ discord: d.apodo }).eq('id', m.id));
-        cambios.push(`${m.nombre}: ${m.discord} → ${d.apodo}`);
-        ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
-      } else if (!m.discord_id) {
-        ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
+      const libres = M.filter(m => !m.discord_id);
+      const esSuyo = campo => libres.filter(m => nombres(d).includes(norm(m[campo] || '')));
+      // Una cuenta puede cubrir varias filas (por ejemplo, un familiar sin Discord)
+      let suyas = [...M.filter(m => m.discord_id === d.id), ...esSuyo('discord')];
+      if (!suyas.length) suyas = esSuyo('nombre');
+      if (!suyas.length) { nuevos.push(d); continue; }
+      for (const m of suyas) {
+        vistos.add(m.id);
+        // Si cambió de nombre, se actualiza su columna Discord; la columna Juego no se toca
+        if (m.discord_id && !nombres(d).includes(norm(m.discord || ''))) {
+          ok(await sb.from('miembros').update({ discord: d.apodo }).eq('id', m.id));
+          cambios.push(`${m.nombre}: ${m.discord} → ${d.apodo}`);
+          ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
+        } else if (!m.discord_id) {
+          ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
+        }
       }
     }
     const sinRol = M.filter(m => !vistos.has(m.id)).map(m => m.nombre);
@@ -817,4 +823,17 @@ document.head.insertAdjacentHTML('beforeend', `<style>
       cargar();
     }
   };
+})();
+
+// Columna con el ID de Discord (se llena con "Traer lista de Discord")
+(() => {
+  document.head.insertAdjacentHTML('beforeend', '<style>body{max-width:1500px}#tabla .id{font:12px monospace;color:#a9bfe6;user-select:all}</style>');
+  function columna() {
+    const filas = $('tabla').rows;
+    if (!filas.length || filas[0].querySelector('.id')) return;
+    filas[0].cells[2].insertAdjacentHTML('afterend', '<th class="id">ID de Discord</th>');
+    M.forEach((m, i) => filas[i + 1]?.cells[2].insertAdjacentHTML('afterend', `<td class="id">${esc(m.discord_id ?? '-')}</td>`));
+  }
+  new MutationObserver(columna).observe($('tabla'), { childList: true });
+  columna();
 })();
