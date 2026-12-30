@@ -36,8 +36,8 @@
     if (!id) return;
     const { datos } = ok(await sb.from('historial').select('datos').eq('id', id).single());
     if (elegida !== id) return;
-    caja.querySelector('table').innerHTML = '<tr><th>#<th>Juego<th>Discord<th>Iras ant.<th>Iras<th>Puntos ant.<th>Puntos</tr>' +
-      (datos || []).map((m, i) => `<tr><td>${i + 1}` + ['nombre', 'discord', 'iras_ant', 'iras', 'puntos_ant', 'puntos'].map(c => `<td>${esc(m[c] ?? '-')}`).join('') + '</tr>').join('');
+    caja.querySelector('table').innerHTML = '<tr><th>#<th>Juego<th>Discord<th>ID de Discord<th>Iras ant.<th>Iras<th>Puntos ant.<th>Puntos</tr>' +
+      (datos || []).map((m, i) => `<tr><td>${i + 1}` + ['nombre', 'discord', 'discord_id', 'iras_ant', 'iras', 'puntos_ant', 'puntos'].map(c => `<td>${esc(m[c] ?? '-')}`).join('') + '</tr>').join('');
   }
   // Cada vez que se recarga la tabla (al entrar o al cerrar semana) se actualizan las pestañas
   new MutationObserver(pestanas).observe($('tabla'), { childList: true });
