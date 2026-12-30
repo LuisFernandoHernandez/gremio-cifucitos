@@ -571,9 +571,9 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
     let nombre = titulo, n = 2;
     while (libro.getWorksheet(nombre)) nombre = `${titulo} (${n++})`;
     const h = libro.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
-    h.columns = [['#', 6], ['Juego', 24], ['Discord', 24], ['Rol', 18], ['Iras ant.', 11], ['Iras', 11], ['Puntos ant.', 14], ['Puntos', 11]]
+    h.columns = [['#', 6], ['Juego', 24], ['Discord', 24], ['ID de Discord', 24], ['Rol', 18], ['Iras ant.', 11], ['Iras', 11], ['Puntos ant.', 14], ['Puntos', 11]]
       .map(([header, width]) => ({ header, width }));
-    miembros.forEach((m, i) => h.addRow([i + 1, m.nombre, m.discord ?? '-', m.maestro ? 'Maestro' : m.oficial ? 'Segundo Maestro' : 'Miembro',
+    miembros.forEach((m, i) => h.addRow([i + 1, m.nombre, m.discord ?? '-', m.discord_id ?? '-', m.maestro ? 'Maestro' : m.oficial ? 'Segundo Maestro' : 'Miembro',
       m.iras_ant ?? '-', m.iras ?? '-', m.puntos_ant ?? '-', m.puntos ?? '-']));
     h.eachRow((fila, i) => fila.eachCell(c => {
       c.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -827,12 +827,12 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 // Columna con el ID de Discord (se llena con "Traer lista de Discord")
 (() => {
-  document.head.insertAdjacentHTML('beforeend', '<style>body{max-width:1500px}#tabla .id{font:12px monospace;color:#a9bfe6;user-select:all}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>body{max-width:1500px}#tabla td.id span{display:inline-block;box-sizing:border-box;min-width:182px;padding:7px 10px;text-align:center;background:#081530;border:1px solid #35609f;border-radius:4px;font-variant-numeric:tabular-nums;user-select:all}</style>');
   function columna() {
     const filas = $('tabla').rows;
     if (!filas.length || filas[0].querySelector('.id')) return;
     filas[0].cells[2].insertAdjacentHTML('afterend', '<th class="id">ID de Discord</th>');
-    M.forEach((m, i) => filas[i + 1]?.cells[2].insertAdjacentHTML('afterend', `<td class="id">${esc(m.discord_id ?? '-')}</td>`));
+    M.forEach((m, i) => filas[i + 1]?.cells[2].insertAdjacentHTML('afterend', `<td class="id"><span>${esc(m.discord_id ?? '-')}</span></td>`));
   }
   new MutationObserver(columna).observe($('tabla'), { childList: true });
   columna();
