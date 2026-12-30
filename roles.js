@@ -219,6 +219,7 @@ function digito(g) {
   }
 
   window.mostrarRevision = revisar;
+  window.leerCapturas = leer;
 
   // Quita una sola fila, conservando las correcciones de las demás
   $('rev').addEventListener('click', e => {
@@ -655,4 +656,89 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     if (otros.length && !await confirmar(`${otros.map(p => p.nombre).join(' y ')} también está trabajando en ${que}. ¿Guardar de todos modos?`)) return;
     await guardar();
   };
+})();
+
+// Cuadro de avisos por Discord (no toca la tabla oficial)
+(() => {
+  $('files').closest('section').insertAdjacentHTML('afterend', `<section id="avisos"><b>Avisos de puntos</b>
+    <p>Sube o pega (con el mouse encima de este cuadro) capturas de puntos. No cambian la tabla.</p>
+    <select id="minimo"><option value="1000">Mínimo 1000 (desde el domingo)</option><option value="3000">Mínimo 3000 (miércoles)</option></select>
+    <input type="file" id="fotosAviso" accept="image/*" multiple><div id="estadoAviso"></div><div class="t"><table id="listaAvisos"></table></div></section>`);
+  $('minimo').value = new Date(Date.now() - 6 * 3600000).getUTCDay() === 3 ? '3000' : '1000';
+  let dudosos = [], ocupado = false;
+  const reset = () => { const h = new Date(); return new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), h.getUTCDate() + ((4 - h.getUTCDay() + 7) % 7 || 7))); };
+  const semana = () => reset().toISOString().slice(0, 10);
+  const enPrueba = id => { const i = M.findIndex(m => m.id == id); return $('tabla').rows[i + 1]?.classList.contains('nuevo'); };
+
+  async function pintar() {
+    const r = await sb.from('avisos').select().eq('semana', semana()).order('fecha', { ascending: false });
+    if (r.error) return;
+    const estados = { enviado: '✅ Ya fue notificado', error: '❌ No enviado', enviando: '⏳ Enviando' };
+    $('listaAvisos').innerHTML = r.data.map(a => `<tr><td>${esc(a.nombre)}<td>${a.puntos} / ${a.minimo}<td>${estados[a.estado]}<br><small>${esc(a.por)}, ${new Date(a.fecha).toLocaleString('es-SV')}</small><td>${a.estado === 'enviado' ? '' : `<button data-reintentar="${a.id}">Notificar</button>`}</tr>`).join('') +
+      dudosos.map((d, i) => `<tr><td>${esc(d.nombre)}<td><input class="n" id="d${i}" placeholder="puntos"><td>⚠️ Pendiente de revisar<td><button data-dudoso="${i}">Notificar</button></tr>`).join('');
+  }
+  async function enviar(filas) {
+    if (!filas.length) return;
+    for (const minimo of new Set(filas.map(f => f.minimo))) {
+      const grupo = filas.filter(f => f.minimo === minimo);
+      const items = grupo.map(f => { const m = M.find(m => m.id == f.miembro_id); return { nombre: f.nombre, discord: m?.discord, puntos: f.puntos }; });
+      const r = await sb.functions.invoke('discord', { body: { accion: 'avisar', minimo, reset: reset().getTime() / 1000, items } });
+      const enviado = !r.error && r.data?.ok;
+      ok(await sb.from('avisos').update({ estado: enviado ? 'enviado' : 'error', fecha: new Date().toISOString() }).in('id', grupo.map(f => f.id)));
+    }
+  }
+  // Solo se envían los que no se habían avisado esta semana con ese mínimo
+  async function registrar(lista) {
+    if (!lista.length) return;
+    const por = $('yo').textContent.split(' · ')[0], minimo = +$('minimo').value;
+    const nuevos = ok(await sb.from('avisos').upsert(lista.map(x => ({ semana: semana(), minimo, miembro_id: x.m.id, nombre: x.m.nombre, puntos: x.puntos, por, estado: 'enviando' })), { onConflict: 'semana,minimo,miembro_id', ignoreDuplicates: true }).select());
+    await enviar(nuevos);
+  }
+  async function procesar(archivos) {
+    archivos = archivos.filter(f => f.type.startsWith('image/'));
+    if (!archivos.length || ocupado) return;
+    if ($('estado').textContent.startsWith('Leyendo')) return alert('Espera a que termine la otra lectura.');
+    ocupado = true;
+    const antes = leidos, tipo = $('tipo').value;
+    try {
+      $('estadoAviso').textContent = 'Leyendo…';
+      $('tipo').value = 'puntos';
+      await window.leerCapturas({ files: archivos, value: '' });
+      const filas = leidos;
+      leidos = antes; $('tipo').value = tipo; $('estado').textContent = '';
+      const minimo = +$('minimo').value, claros = [];
+      dudosos = [];
+      for (const f of filas) {
+        const m = M.find(m => m.id == f.id);
+        if (!m || f.v === '') dudosos.push({ m, nombre: m?.nombre ?? f.texto + ' (no reconocido)' });
+        else if (+f.v < minimo && !enPrueba(m.id)) claros.push({ m, puntos: +f.v });
+      }
+      await registrar(claros);
+      $('estadoAviso').textContent = `${filas.length} leídos, ${claros.length} por debajo de ${minimo}.`;
+    } finally {
+      ocupado = false;
+      pintar();
+    }
+  }
+  $('fotosAviso').onchange = e => { const f = [...e.target.files]; e.target.value = ''; procesar(f); };
+  addEventListener('paste', e => {
+    if (!$('avisos').matches(':hover')) return;
+    e.stopImmediatePropagation();
+    procesar([...e.clipboardData.files]);
+  }, true);
+  $('listaAvisos').onclick = async e => {
+    const { reintentar, dudoso } = e.target.dataset;
+    if (reintentar) {
+      e.target.disabled = true;
+      await enviar(ok(await sb.from('avisos').select().eq('id', reintentar)));
+    } else if (dudoso !== undefined) {
+      const d = dudosos[dudoso], puntos = $('d' + dudoso).value.trim();
+      if (!d.m) return alert('No reconocí a esta persona. Vuelve a tomar la captura.');
+      if (!/^\d+$/.test(puntos) || +puntos >= +$('minimo').value) return alert('Escribe los puntos; deben ser menores al mínimo.');
+      dudosos.splice(+dudoso, 1);
+      await registrar([{ m: d.m, puntos: +puntos }]);
+    } else return;
+    pintar();
+  };
+  new MutationObserver(pintar).observe($('tabla'), { childList: true });
 })();
