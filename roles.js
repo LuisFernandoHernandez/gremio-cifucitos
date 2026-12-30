@@ -693,7 +693,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     if (!filas.length) return;
     for (const minimo of new Set(filas.map(f => f.minimo))) {
       const grupo = filas.filter(f => f.minimo === minimo);
-      const items = grupo.map(f => { const m = M.find(m => m.id == f.miembro_id); return { nombre: f.nombre, discord: m?.discord, puntos: f.puntos }; });
+      const items = grupo.map(f => { const m = M.find(m => m.id == f.miembro_id); return { nombre: f.nombre, discord: m?.discord, id: m?.discord_id, puntos: f.puntos }; });
       const r = await sb.functions.invoke('discord', { body: { accion: 'avisar', minimo, reset: reset().getTime() / 1000, items } });
       const enviado = !r.error && r.data?.ok;
       ok(await sb.from('avisos').update({ estado: enviado ? 'enviado' : 'error', fecha: new Date().toISOString() }).in('id', grupo.map(f => f.id)));
@@ -783,6 +783,38 @@ document.head.insertAdjacentHTML('beforeend', `<style>
       procesar(archivos);
     } catch {
       alert('El navegador no permitió leer el portapapeles. Usa Ctrl+V.');
+    }
+  };
+})();
+
+// Vincula cada fila con el ID de Discord, que no cambia aunque cambie el nombre
+(() => {
+  $('discord').onclick = async () => {
+    const lista = ok(await sb.functions.invoke('discord'));
+    if (lista.length && !lista[0].id) return alert('Falta actualizar la función discord en Supabase.');
+    const nombres = d => [d.usuario, d.apodo].map(norm).filter(Boolean);
+    const porNombre = (d, m) => !m.discord_id && nombres(d).some(n => n === norm(m.discord || '') || n === norm(m.nombre));
+    const nuevos = [], cambios = [], vistos = new Set();
+    for (const d of lista) {
+      const m = M.find(m => m.discord_id === d.id) || M.find(m => !vistos.has(m.id) && porNombre(d, m));
+      if (!m) { nuevos.push(d); continue; }
+      vistos.add(m.id);
+      // Si cambió de nombre, se actualiza su columna Discord; la columna Juego no se toca
+      if (m.discord_id && !nombres(d).includes(norm(m.discord || ''))) {
+        ok(await sb.from('miembros').update({ discord: d.apodo }).eq('id', m.id));
+        cambios.push(`${m.nombre}: ${m.discord} → ${d.apodo}`);
+        ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
+      } else if (!m.discord_id) {
+        ok(await sb.from('miembros').update({ discord_id: d.id }).eq('id', m.id));
+      }
+    }
+    const sinRol = M.filter(m => !vistos.has(m.id)).map(m => m.nombre);
+    const aviso = (cambios.length ? '\n\nCambiaron de nombre:\n' + cambios.join('\n') : '') + (sinRol.length ? '\n\nEn la tabla, pero no encontrados con el rol:\n' + sinRol.join(', ') : '');
+    await cargar();
+    if (!nuevos.length) return alert('No hay nombres nuevos.' + aviso);
+    if (await confirmar('Agregar ' + nuevos.length + ':\n' + nuevos.map(d => d.apodo).join(', ') + aviso)) {
+      ok(await sb.from('miembros').upsert(nuevos.map(d => ({ nombre: d.apodo, discord: d.apodo, discord_id: d.id })), { onConflict: 'nombre', ignoreDuplicates: true }));
+      cargar();
     }
   };
 })();
