@@ -660,10 +660,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 // Cuadro de avisos por Discord (no toca la tabla oficial)
 (() => {
-  $('files').closest('section').insertAdjacentHTML('afterend', `<section id="avisos"><b>Avisos de puntos</b>
+  $('files').closest('section').insertAdjacentHTML('afterend', `<section id="avisos"><b>Avisos de puntos del bot de discord</b>
     <p>Capturas de puntos para avisar. No cambian la tabla.</p>
     <select id="minimo"><option value="1000">Mínimo 1000 (desde el domingo)</option><option value="3000">Mínimo 3000 (miércoles)</option></select>
-    <input type="file" id="fotosAviso" accept="image/*" multiple><div id="zonaAviso" style="border:2px dashed #b98a32;border-radius:10px;padding:18px;margin:8px 0;text-align:center">Arrastra tus capturas aquí o pégalas con Ctrl+V (con el mouse encima)<br><button id="pegarAviso">Pegar captura</button></div><div id="estadoAviso"></div><div class="t"><table id="listaAvisos"></table></div></section>`);
+    <input type="file" id="fotosAviso" accept="image/*" multiple><div id="zonaAviso" style="border:2px dashed #b98a32;border-radius:10px;padding:18px;margin:8px 0;text-align:center">Arrastra tus capturas aquí o pégalas con Ctrl+V<br><button id="pegarAviso">Pegar captura</button></div><div id="estadoAviso"></div><div class="t"><table id="listaAvisos"></table></div></section>`);
   $('minimo').value = new Date(Date.now() - 6 * 3600000).getUTCDay() === 3 ? '3000' : '1000';
   let dudosos = [], ocupado = false;
   const reset = () => { const h = new Date(); return new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), h.getUTCDate() + ((4 - h.getUTCDay() + 7) % 7 || 7))); };
