@@ -448,24 +448,33 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
 (() => {
   document.head.insertAdjacentHTML('beforeend', `<style>
 #estad{padding:14px;margin:8px 0 12px;background:#10224aee;border:1px solid #b98a32;border-radius:12px}
-#estad .fila{display:grid;grid-template-columns:minmax(90px,170px) 1fr 100px;gap:10px;align-items:center;margin:6px 0}
+#estad .fila{display:grid;grid-template-columns:minmax(90px,170px) 1fr minmax(150px,230px);gap:10px;align-items:center;margin:6px 0}
 #estad .fila span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #estad .barra{height:14px;background:#071129;border-radius:8px;overflow:hidden}
 #estad .barra i{display:block;height:100%;background:linear-gradient(90deg,#2f7dff,#f3c969);border-radius:8px}
-#estad .sube{color:#5fe08a}#estad .baja{color:#ff8a8a}
+#estad .pasos{display:block;color:#8fa6d0}#estad .sube{color:#5fe08a}#estad .baja{color:#ff8a8a}
 </style>`);
   const nav = $('pestanas'), actual = $('tabla').closest('section');
   actual.insertAdjacentHTML('beforebegin', '<div id="estad" hidden></div>');
   const caja = $('estad');
 
-  function dibujar() {
-    // Usa la lista actual: quien se borra deja de aparecer
-    const datos = M.map(m => ({ nombre: m.nombre, v: m.iras ?? m.iras_ant, cambio: m.iras != null && m.iras_ant != null ? m.iras - m.iras_ant : null }))
-      .sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
+  async function dibujar() {
+    const h = await sb.from('historial').select('fecha,datos').gte('fecha', new Date(Date.now() - 31 * 86400000).toISOString()).order('fecha');
+    // Si hubo varios cierres en una misma semana del juego, cuenta el último
+    const semanas = new Map((h.data || []).map(s => [finSemana(s.fecha), s.datos || []]));
+    const ahora = finSemana(Date.now(), 0);
+    const datos = M.map(m => {
+      const serie = new Map();
+      semanas.forEach((filas, k) => { const v = filas.find(x => x.id === m.id)?.iras; if (v != null) serie.set(k, v); });
+      if (m.iras != null) serie.set(ahora, m.iras);
+      const pasos = [...serie].sort((a, b) => a[0] - b[0]).slice(-5).map(x => x[1]);
+      return { nombre: m.nombre, v: m.iras ?? m.iras_ant, pasos, cambio: pasos.length > 1 ? pasos[pasos.length - 1] - pasos[0] : null };
+    }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
     const con = datos.filter(d => d.v != null), tope = Math.max(1, ...con.map(d => d.v));
     const total = con.reduce((s, d) => s + d.v, 0);
-    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}</p>` +
-      datos.map((d, i) => `<div class="fila"><span title="${esc(d.nombre)}">${i + 1}. ${esc(d.nombre)}</span><div class="barra"><i style="width:${d.v == null ? 0 : d.v / tope * 100}%"></i></div><span>${d.v ?? 'Sin datos'} ${d.cambio ? `<small class="${d.cambio > 0 ? 'sube' : 'baja'}">${d.cambio > 0 ? '▲' : '▼'}${Math.abs(d.cambio)}</small>` : ''}</span></div>`).join('');
+    const tendencia = d => d.cambio == null ? '<small>Sin comparación aún</small>' : `<small class="${d.cambio > 0 ? 'sube' : d.cambio < 0 ? 'baja' : ''}">${d.cambio > 0 ? '▲ subió ' + d.cambio : d.cambio < 0 ? '▼ bajó ' + -d.cambio : 'Sin cambio'}</small><small class="pasos">${d.pasos.join(' → ')}</small>`;
+    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}<br><small>Progreso del último mes (semanas cerradas y la actual)</small></p>` +
+      datos.map((d, i) => `<div class="fila"><span title="${esc(d.nombre)}">${i + 1}. ${esc(d.nombre)}</span><div class="barra"><i style="width:${d.v == null ? 0 : d.v / tope * 100}%"></i></div><span>${d.v ?? 'Sin datos'} ${tendencia(d)}</span></div>`).join('');
   }
   function boton() {
     if (!nav.querySelector('[data-estad]')) nav.insertAdjacentHTML('beforeend', '<button data-estad>Estadísticas</button>');
@@ -567,14 +576,14 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
   });
   const fecha = f => new Date(f).toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
 
-  function hoja(libro, titulo, miembros) {
+  function hoja(libro, titulo, miembros, cierre) {
     let nombre = titulo, n = 2;
     while (libro.getWorksheet(nombre)) nombre = `${titulo} (${n++})`;
     const h = libro.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
     h.columns = [['#', 6], ['Juego', 24], ['Discord', 24], ['ID de Discord', 24], ['Rol', 18], ['Iras ant.', 11], ['Iras', 11], ['Puntos ant.', 14], ['Puntos', 11]]
       .map(([header, width]) => ({ header, width }));
     miembros.forEach((m, i) => h.addRow([i + 1, m.nombre, m.discord ?? '-', m.discord_id ?? '-', m.maestro ? 'Maestro' : m.oficial ? 'Segundo Maestro' : 'Miembro',
-      m.iras_ant ?? '-', m.iras ?? '-', m.puntos_ant ?? '-', m.puntos ?? '-']));
+      m.iras_ant ?? '-', m.iras ?? ((cierre && llegada(m, cierre)) || '-'), m.puntos_ant ?? '-', m.puntos ?? ((cierre && llegada(m, cierre)) || '-')]));
     h.eachRow((fila, i) => fila.eachCell(c => {
       c.alignment = { horizontal: 'center', vertical: 'middle' };
       c.border = { bottom: { style: 'thin', color: { argb: 'FFBFC9D9' } } };
@@ -601,7 +610,7 @@ $('hist').title = 'Todas las semanas guardadas, con su fecha';
   $('csv').onclick = () => bajarExcel(`CIFUCITOS ${fecha(Date.now())}.xlsx`, libro => hoja(libro, 'Semana actual', M));
   // Una pestaña por cada semana cerrada
   $('hist').onclick = () => bajarExcel('CIFUCITOS historial.xlsx', async libro => {
-    ok(await sb.from('historial').select().order('fecha')).forEach(s => hoja(libro, fecha(s.fecha), s.datos || []));
+    ok(await sb.from('historial').select().order('fecha')).forEach(s => hoja(libro, fecha(s.fecha), s.datos || [], s.fecha));
   });
 })();
 
@@ -837,3 +846,12 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   new MutationObserver(columna).observe($('tabla'), { childList: true });
   columna();
 })();
+
+// Semana del juego y miembros que llegaron en ella
+// Un cierre hecho hasta 2 días después del reset sigue contando para la semana anterior
+window.finSemana = (fecha, atraso = 48) => {
+  const f = new Date(new Date(fecha) - atraso * 3600000);
+  return Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate() + ((4 - f.getUTCDay() + 7) % 7 || 7));
+};
+window.llegada = (m, cierre) => m.ingreso && finSemana(m.ingreso, 0) === finSemana(cierre)
+  ? 'Nuevo, llegó ' + new Date(m.ingreso).toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit' }) : null;
