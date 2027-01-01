@@ -460,20 +460,19 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
 
   async function dibujar() {
     const h = await sb.from('historial').select('fecha,datos').gte('fecha', new Date(Date.now() - 31 * 86400000).toISOString()).order('fecha');
-    // Si hubo varios cierres en una misma semana del juego, cuenta el último
-    const semanas = new Map((h.data || []).map(s => [finSemana(s.fecha), s.datos || []]));
-    const ahora = finSemana(Date.now(), 0);
+    // Cada cierre del último mes cuenta (si hubo varios el mismo día, el último)
+    const cierres = new Map((h.data || []).map(s => [new Date(s.fecha).toDateString(), s.datos || []]));
     const datos = M.map(m => {
-      const serie = new Map();
-      semanas.forEach((filas, k) => { const v = filas.find(x => x.id === m.id)?.iras; if (v != null) serie.set(k, v); });
-      if (m.iras != null) serie.set(ahora, m.iras);
-      const pasos = [...serie].sort((a, b) => a[0] - b[0]).slice(-5).map(x => x[1]);
-      return { nombre: m.nombre, v: m.iras ?? m.iras_ant, pasos, cambio: pasos.length > 1 ? pasos[pasos.length - 1] - pasos[0] : null };
+      const serie = [];
+      cierres.forEach(filas => { const v = filas.find(x => x.id === m.id)?.iras; if (v != null) serie.push(v); });
+      if (m.iras != null) serie.push(m.iras);
+      const pasos = serie.slice(-5);
+      return { nombre: m.nombre, v: m.iras ?? m.iras_ant, pasos, cambio: serie.length > 1 ? serie[serie.length - 1] - serie[0] : null };
     }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
     const con = datos.filter(d => d.v != null), tope = Math.max(1, ...con.map(d => d.v));
     const total = con.reduce((s, d) => s + d.v, 0);
     const tendencia = d => d.cambio == null ? '<small>Sin comparación aún</small>' : `<small class="${d.cambio > 0 ? 'sube' : d.cambio < 0 ? 'baja' : ''}">${d.cambio > 0 ? '▲ subió ' + d.cambio : d.cambio < 0 ? '▼ bajó ' + -d.cambio : 'Sin cambio'}</small><small class="pasos">${d.pasos.join(' → ')}</small>`;
-    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}<br><small>Progreso del último mes (semanas cerradas y la actual)</small></p>` +
+    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}<br><small>Progreso de los últimos 31 días (cierres y semana actual)</small></p>` +
       datos.map((d, i) => `<div class="fila"><span title="${esc(d.nombre)}">${i + 1}. ${esc(d.nombre)}</span><div class="barra"><i style="width:${d.v == null ? 0 : d.v / tope * 100}%"></i></div><span>${d.v ?? 'Sin datos'} ${tendencia(d)}</span></div>`).join('');
   }
   function boton() {
