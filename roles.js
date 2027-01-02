@@ -459,7 +459,9 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
   const caja = $('estad');
 
   async function dibujar() {
-    const h = await sb.from('historial').select('fecha,datos').gte('fecha', new Date(Date.now() - 31 * 86400000).toISOString()).order('fecha');
+    const desde = new Date(Date.now() - 31 * 86400000);
+    const dia = f => f.toLocaleDateString('es-SV', { day: 'numeric', month: 'long', year: 'numeric' });
+    const h = await sb.from('historial').select('fecha,datos').gte('fecha', desde.toISOString()).order('fecha');
     // Cada cierre del último mes cuenta (si hubo varios el mismo día, el último)
     const cierres = new Map((h.data || []).map(s => [new Date(s.fecha).toDateString(), s.datos || []]));
     const datos = M.map(m => {
@@ -472,7 +474,7 @@ tr.bajo td{background:#ffb34d26}tr.cero td{background:#ff4d4d40}
     const con = datos.filter(d => d.v != null), tope = Math.max(1, ...con.map(d => d.v));
     const total = con.reduce((s, d) => s + d.v, 0);
     const tendencia = d => d.cambio == null ? '<small>Sin comparación aún</small>' : `<small class="${d.cambio > 0 ? 'sube' : d.cambio < 0 ? 'baja' : ''}">${d.cambio > 0 ? '▲ subió ' + d.cambio : d.cambio < 0 ? '▼ bajó ' + -d.cambio : 'Sin cambio'}</small><small class="pasos">${d.pasos.join(' → ')}</small>`;
-    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}<br><small>Progreso de los últimos 31 días (cierres y semana actual)</small></p>` +
+    caja.innerHTML = `<b>Iras del gremio</b><p>${datos.length} integrantes · Total ${total} · Promedio ${con.length ? Math.round(total / con.length) : 0}<br><small>Progreso del ${dia(desde)} al ${dia(new Date())}</small></p>` +
       datos.map((d, i) => `<div class="fila"><span title="${esc(d.nombre)}">${i + 1}. ${esc(d.nombre)}</span><div class="barra"><i style="width:${d.v == null ? 0 : d.v / tope * 100}%"></i></div><span>${d.v ?? 'Sin datos'} ${tendencia(d)}</span></div>`).join('');
   }
   function boton() {
